@@ -10,6 +10,7 @@ final class BrightnessWatcher {
     private var timer: Timer?
     private var activity: NSObjectProtocol?
     private var machine = DimMachine()
+    private var previousLoggedGauge: Double?
 
     init(
         overlay: OverlayController,
@@ -50,13 +51,19 @@ final class BrightnessWatcher {
             return
         }
 
+        let gauge = Double(brightness) * 16
+        let now = ProcessInfo.processInfo.systemUptime
         let commands = machine.handle(
-            gauge: Double(brightness) * 16,
-            now: ProcessInfo.processInfo.systemUptime,
+            gauge: gauge,
+            now: now,
             isDark: {
                 AmbientLight.currentLux().map { $0 <= self.threshold() } ?? false
             }
         )
+        if (previousLoggedGauge.map({ abs(gauge - $0) >= 0.001 }) ?? true) || !commands.isEmpty {
+            Self.logger.notice("t=\(now, format: .fixed(precision: 3)) g=\(gauge, format: .fixed(precision: 3)) state=\(String(describing: self.machine.state), privacy: .public) cmds=\(String(describing: commands), privacy: .public)")
+            previousLoggedGauge = gauge
+        }
         execute(commands)
     }
 

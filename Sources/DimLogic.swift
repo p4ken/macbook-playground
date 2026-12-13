@@ -17,10 +17,12 @@ struct DimMachine {
     static let stageAlphas: [Double] = [0.4, 0.6, 0.8]
     static let epsilon = 0.05
     static let retryInterval = 0.1
+    static let holdTimeout = 0.5
 
     private(set) var state: DimState = .normal
     private var previousGauge: Double?
     private var pendingRetry: TimeInterval?
+    private var pinStartedAt: TimeInterval?
 
     mutating func handle(
         gauge: Double,
@@ -30,13 +32,23 @@ struct DimMachine {
         if pendingRetry != nil {
             if abs(gauge - Self.pinnedGauge) <= Self.epsilon {
                 pendingRetry = nil
+                pinStartedAt = nil
                 previousGauge = gauge
                 return []
             }
 
             if gauge > Self.pinnedGauge + Self.epsilon {
                 pendingRetry = nil
+                pinStartedAt = nil
             } else {
+                if let pinStartedAt, now - pinStartedAt >= Self.holdTimeout {
+                    state = .off
+                    pendingRetry = nil
+                    self.pinStartedAt = nil
+                    previousGauge = gauge
+                    return [.hideOverlay]
+                }
+
                 guard let pendingRetry, now >= pendingRetry else { return [] }
                 self.pendingRetry = now + Self.retryInterval
                 previousGauge = gauge
@@ -85,6 +97,7 @@ struct DimMachine {
             return false
         }) {
             pendingRetry = now + Self.retryInterval
+            pinStartedAt = now
             previousGauge = Self.pinnedGauge
         } else {
             previousGauge = gauge
@@ -96,6 +109,7 @@ struct DimMachine {
         state = .normal
         previousGauge = nil
         pendingRetry = nil
+        pinStartedAt = nil
         return [.hideOverlay]
     }
 }

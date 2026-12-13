@@ -170,7 +170,7 @@ expectCommands(
     [.setGauge(0.25), .showOverlay(alpha: 0.4)],
     "unconfirmed initial pin commands"
 )
-for poll in 1...5 {
+for poll in 1...4 {
     delayedPin.now += 0.1
     let commands = delayedPin.poll(isDark: true)
     guard delayedPin.machine.state == .dim(stage: 0),
@@ -179,18 +179,120 @@ for poll in 1...5 {
     }
     expectCommands(commands, [.setGauge(0.25)], "unconfirmed pin retry \(poll)")
 }
-delayedPin.gauge = 0.25
-delayedPin.now += 0.1
-_ = delayedPin.poll(isDark: true)
-delayedPin.gauge = 0
-delayedPin.now += 0.1
-let confirmedPinNextKey = delayedPin.poll(isDark: true)
-expect((delayedPin.gauge, delayedPin.alpha), 0, 0.6, "next key after confirmed pin")
+delayedPin.now += 0.2
+let timedOutPin = delayedPin.poll(isDark: true)
+expect((delayedPin.gauge, delayedPin.alpha), 0, nil, "unconfirmed pin timeout")
+guard delayedPin.machine.state == .off else {
+    fail("unconfirmed pin did not turn off at timeout")
+}
+expectCommands(timedOutPin, [.hideOverlay], "unconfirmed pin timeout commands")
+
+var heldFromDim = Simulation(gauge: 2)
+enterStage(0, using: &heldFromDim)
+heldFromDim.reflectBrightnessWrites = false
+heldFromDim.gauge = 0
+let heldFromDimStart = heldFromDim.poll(isDark: true)
 expectCommands(
-    confirmedPinNextKey,
+    heldFromDimStart,
     [.setGauge(0.25), .showOverlay(alpha: 0.6)],
-    "next key after confirmed pin commands"
+    "hold from dim(0) start commands"
 )
+var heldFromDimOff = false
+for _ in 1...20 {
+    heldFromDim.now += 0.1
+    let commands = heldFromDim.poll(isDark: true)
+    if heldFromDim.machine.state == .off {
+        heldFromDimOff = true
+    }
+    if heldFromDimOff {
+        guard commands.allSatisfy({
+            if case .setGauge = $0 { return false }
+            return true
+        }) else {
+            fail("hold from dim(0) set brightness after turning off")
+        }
+    }
+}
+expect((heldFromDim.gauge, heldFromDim.alpha), 0, nil, "hold from dim(0)")
+guard heldFromDim.machine.state == .off,
+      heldFromDim.setCommands.filter({ $0 == 0.25 }).count <= 7 else {
+    fail("hold from dim(0) did not time out within the retry limit")
+}
+
+var heldFromNormal = Simulation(gauge: 1, reflectBrightnessWrites: false)
+_ = heldFromNormal.poll(isDark: true)
+heldFromNormal.gauge = 0
+_ = heldFromNormal.poll(isDark: true)
+var heldFromNormalOff = false
+for _ in 1...20 {
+    heldFromNormal.now += 0.1
+    let commands = heldFromNormal.poll(isDark: true)
+    if heldFromNormal.machine.state == .off {
+        heldFromNormalOff = true
+    }
+    if heldFromNormalOff {
+        guard commands.allSatisfy({
+            if case .setGauge = $0 { return false }
+            return true
+        }) else {
+            fail("hold from normal set brightness after turning off")
+        }
+    }
+}
+expect((heldFromNormal.gauge, heldFromNormal.alpha), 0, nil, "hold from normal")
+guard heldFromNormal.machine.state == .off,
+      heldFromNormal.setCommands.filter({ $0 == 0.25 }).count <= 7 else {
+    fail("hold from normal did not time out within the retry limit")
+}
+
+var shortOverride = Simulation(gauge: 2)
+enterStage(0, using: &shortOverride)
+shortOverride.reflectBrightnessWrites = false
+shortOverride.gauge = 0
+let shortOverrideStart = shortOverride.poll(isDark: true)
+expectCommands(
+    shortOverrideStart,
+    [.setGauge(0.25), .showOverlay(alpha: 0.6)],
+    "short override start commands"
+)
+for _ in 1...3 {
+    shortOverride.now += 0.1
+    _ = shortOverride.poll(isDark: true)
+}
+shortOverride.gauge = 0.25
+shortOverride.now += 0.1
+_ = shortOverride.poll(isDark: true)
+expect((shortOverride.gauge, shortOverride.alpha), 0.25, 0.6, "short override confirmed")
+guard shortOverride.machine.state == .dim(stage: 1) else {
+    fail("short override advanced or turned off after confirmation")
+}
+shortOverride.now += 1
+_ = shortOverride.poll(isDark: true)
+guard shortOverride.machine.state != .off else {
+    fail("short override turned off after pin confirmation")
+}
+
+var raiseAfterHold = Simulation(gauge: 1, reflectBrightnessWrites: false)
+_ = raiseAfterHold.poll(isDark: true)
+raiseAfterHold.gauge = 0
+_ = raiseAfterHold.poll(isDark: true)
+for _ in 1...5 {
+    raiseAfterHold.now += 0.1
+    _ = raiseAfterHold.poll(isDark: true)
+}
+guard raiseAfterHold.machine.state == .off else {
+    fail("hold did not turn off before upper key")
+}
+let setsBeforeRaiseAfterHold = raiseAfterHold.setCommands.count
+raiseAfterHold.gauge = 1
+raiseAfterHold.now += 0.1
+let raiseAfterHoldCommands = raiseAfterHold.poll(isDark: true)
+expect((raiseAfterHold.gauge, raiseAfterHold.alpha), 1, nil, "upper key after hold")
+expectCommands(raiseAfterHoldCommands, [], "upper key after hold commands")
+guard raiseAfterHold.machine.state == .normal,
+      raiseAfterHold.setCommands.count == setsBeforeRaiseAfterHold else {
+    fail("upper key after hold must restore normal without setting brightness")
+}
 
 var interrupted = Simulation(gauge: 1)
 _ = interrupted.poll(isDark: true)

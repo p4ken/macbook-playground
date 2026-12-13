@@ -3,13 +3,12 @@ import os
 
 final class BrightnessWatcher {
     private static let logger = Logger(subsystem: "local.dimfloor", category: "brightness-watcher")
-    private static let overlayBrightness: Float = 0.25 / 16.0
 
     private let overlay: OverlayController
     private let isEnabled: () -> Bool
     private let threshold: () -> Double
     private var timer: Timer?
-    private var previousBrightness: Float?
+    private var machine = DimMachine()
 
     init(
         overlay: OverlayController,
@@ -27,7 +26,6 @@ final class BrightnessWatcher {
 
     func start() {
         guard timer == nil else { return }
-        previousBrightness = Brightness.current()
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             self?.pollBrightness()
         }
@@ -35,59 +33,42 @@ final class BrightnessWatcher {
 
     private func pollBrightness() {
         guard let brightness = Brightness.current() else {
-            previousBrightness = nil
             return
         }
-
-        let previous = previousBrightness
-        let brightnessChanged = previous.map { $0 != brightness } ?? false
-        let reachedZero = previous.map { $0 > 0 && brightness == 0 } ?? false
-
         guard isEnabled() else {
-            overlay.hide()
-            previousBrightness = brightness
+            execute(machine.reset())
             return
         }
 
-        let needsLux = reachedZero
-            || (overlay.isShown && (brightnessChanged || brightness > Self.overlayBrightness))
-        let lux = needsLux ? AmbientLight.currentLux() : nil
-        let isDark = lux.map { $0 <= threshold() } ?? false
-
-        if reachedZero && isDark {
-            if Brightness.set(Self.overlayBrightness) {
-                overlay.show()
-                previousBrightness = Self.overlayBrightness
-                Self.logger.info("Restored minimum brightness and showed the overlay")
-                return
+        let commands = machine.handle(
+            gauge: Double(brightness) * 16,
+            now: ProcessInfo.processInfo.systemUptime,
+            isDark: {
+                AmbientLight.currentLux().map { $0 <= self.threshold() } ?? false
             }
-            Self.logger.error("Could not prevent the built-in display from turning off")
-            previousBrightness = brightness
-            return
-        }
+        )
+        execute(commands)
+    }
 
-        if overlay.isShown {
-            if brightnessChanged && !isDark {
-                overlay.hide()
-                previousBrightness = brightness
-                return
-            }
+    func reset() {
+        execute(machine.reset())
+    }
 
-            if brightness > Self.overlayBrightness {
-                if isDark {
-                    if !Brightness.set(Self.overlayBrightness) {
-                        Self.logger.error("Could not restore minimum display brightness")
-                    }
-                    overlay.hide()
-                } else {
-                    overlay.hide()
+    private func execute(_ commands: [DimCommand]) {
+        for command in commands {
+            switch command {
+            case .setGauge(let gauge):
+                guard Brightness.set(Float(gauge / 16)) else {
+                    Self.logger.error("Could not set the built-in display brightness")
+                    execute(machine.reset())
+                    return
                 }
+            case .showOverlay(let alpha):
+                overlay.setAlpha(CGFloat(alpha))
+                overlay.show()
+            case .hideOverlay:
+                overlay.hide()
             }
-
-            previousBrightness = brightness
-            return
         }
-
-        previousBrightness = brightness
     }
 }

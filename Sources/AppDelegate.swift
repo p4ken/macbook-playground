@@ -5,7 +5,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let logger = Logger(subsystem: "local.dimfloor", category: "app")
     private let defaults = UserDefaults.standard
     private var statusItem: NSStatusItem?
-    private var overlay: OverlayController?
     private var brightnessWatcher: BrightnessWatcher?
     private var luxMenuItem: NSMenuItem?
     private var brightnessMenuItem: NSMenuItem?
@@ -14,12 +13,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         defaults.register(defaults: [
             "enabled": true,
-            "threshold": 10.0,
-            "alpha": 0.6
+            "threshold": 10.0
         ])
 
-        let overlay = OverlayController(alpha: CGFloat(defaults.double(forKey: "alpha")))
-        self.overlay = overlay
+        let overlay = OverlayController(alpha: 0.4)
         setupStatusItem()
 
         let watcher = BrightnessWatcher(
@@ -68,21 +65,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(enabledItem)
         enabledMenuItem = enabledItem
 
-        let alphaMenu = NSMenu()
-        for value in [0.4, 0.6, 0.8] {
-            let alphaItem = NSMenuItem(
-                title: String(format: "%.1f", value),
-                action: #selector(setAlpha(_:)),
-                keyEquivalent: ""
-            )
-            alphaItem.target = self
-            alphaItem.tag = Int(value * 10)
-            alphaMenu.addItem(alphaItem)
-        }
-        let alphaItem = NSMenuItem(title: "濃さ", action: nil, keyEquivalent: "")
-        alphaItem.submenu = alphaMenu
-        menu.addItem(alphaItem)
-
         menu.addItem(
             withTitle: "オーバーレイを今すぐ消す",
             action: #selector(hideOverlay),
@@ -103,7 +85,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         statusItem = item
         updateEnabledMenuItem()
-        updateAlphaMenuItems()
         updateMenuReadings()
     }
 
@@ -125,34 +106,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         enabledMenuItem?.state = defaults.bool(forKey: "enabled") ? .on : .off
     }
 
-    private func updateAlphaMenuItems() {
-        guard let alphaMenu = statusItem?.menu?.items.first(where: { $0.title == "濃さ" })?.submenu else {
-            return
-        }
-        let selected = Int(defaults.double(forKey: "alpha") * 10)
-        for item in alphaMenu.items {
-            item.state = item.tag == selected ? .on : .off
-        }
-    }
-
     @objc private func toggleEnabled(_ sender: NSMenuItem) {
         let enabled = !defaults.bool(forKey: "enabled")
         defaults.set(enabled, forKey: "enabled")
         sender.state = enabled ? .on : .off
         if !enabled {
-            overlay?.hide()
+            brightnessWatcher?.reset()
         }
     }
 
-    @objc private func setAlpha(_ sender: NSMenuItem) {
-        let alpha = Double(sender.tag) / 10
-        defaults.set(alpha, forKey: "alpha")
-        overlay?.setAlpha(CGFloat(alpha))
-        updateAlphaMenuItems()
-    }
-
     @objc private func hideOverlay() {
-        overlay?.hide()
+        brightnessWatcher?.reset()
     }
 
     @objc private func openAccessibilitySettings() {

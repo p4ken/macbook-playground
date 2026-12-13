@@ -6,7 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let defaults = UserDefaults.standard
     private var statusItem: NSStatusItem?
     private var overlay: OverlayController?
-    private var keyInterceptor: KeyInterceptor?
+    private var brightnessWatcher: BrightnessWatcher?
     private var luxMenuItem: NSMenuItem?
     private var brightnessMenuItem: NSMenuItem?
     private var enabledMenuItem: NSMenuItem?
@@ -18,49 +18,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             "alpha": 0.6
         ])
 
-        overlay = OverlayController(alpha: CGFloat(defaults.double(forKey: "alpha")))
+        let overlay = OverlayController(alpha: CGFloat(defaults.double(forKey: "alpha")))
+        self.overlay = overlay
         setupStatusItem()
 
-        let interceptor = KeyInterceptor { [weak self] keyCode, isRepeat in
-            self?.handleKeyDown(keyCode: keyCode, isRepeat: isRepeat) ?? false
-        }
-        keyInterceptor = interceptor
-        interceptor.start()
+        let watcher = BrightnessWatcher(
+            overlay: overlay,
+            isEnabled: { [weak self] in self?.defaults.bool(forKey: "enabled") ?? false },
+            threshold: { [weak self] in self?.defaults.double(forKey: "threshold") ?? 10.0 }
+        )
+        brightnessWatcher = watcher
+        watcher.start()
     }
 
     func menuWillOpen(_ menu: NSMenu) {
         updateMenuReadings()
-    }
-
-    private func handleKeyDown(keyCode: Int, isRepeat: Bool) -> Bool {
-        guard defaults.bool(forKey: "enabled") else { return false }
-        guard keyCode == 2 || keyCode == 3 else { return false }
-
-        let lux = AmbientLight.currentLux()
-        let brightness = Brightness.current()
-        let threshold = defaults.double(forKey: "threshold")
-
-        guard let lux, lux <= threshold else {
-            overlay?.hide()
-            return false
-        }
-
-        if keyCode == 3,
-           let brightness,
-           brightness > 0,
-           brightness <= (1.0 / 16.0 + 0.01) {
-            overlay?.show()
-            Self.logger.info("Intercepted brightness-down key (repeat: \(isRepeat))")
-            return true
-        }
-
-        if keyCode == 2, overlay?.isShown == true {
-            overlay?.hide()
-            Self.logger.info("Intercepted brightness-up key to dismiss overlay")
-            return true
-        }
-
-        return false
     }
 
     private func setupStatusItem() {

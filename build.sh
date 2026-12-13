@@ -18,7 +18,7 @@ if [[ -n "${SIGN_ID:-}" ]]; then
   codesign --force --sign "$SIGN_ID" "$APP"
 else
   codesign --force --sign - "$APP"
-  echo "Warning: ad-hoc signing is used; Accessibility permission may be lost after every rebuild."
+  echo "Warning: ad-hoc signing is used. Set SIGN_ID to use a stable signing identity."
 fi
 
 open "$APP"

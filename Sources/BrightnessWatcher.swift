@@ -8,6 +8,7 @@ final class BrightnessWatcher {
     private let isEnabled: () -> Bool
     private let threshold: () -> Double
     private var timer: Timer?
+    private var activity: NSObjectProtocol?
     private var machine = DimMachine()
 
     init(
@@ -22,13 +23,22 @@ final class BrightnessWatcher {
 
     deinit {
         timer?.invalidate()
+        if let activity {
+            ProcessInfo.processInfo.endActivity(activity)
+        }
     }
 
     func start() {
         guard timer == nil else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiated,
+            reason: "Monitor display brightness for DimFloor"
+        )
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             self?.pollBrightness()
         }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
     }
 
     private func pollBrightness() {

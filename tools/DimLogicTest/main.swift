@@ -6,6 +6,7 @@ struct Simulation {
     var alpha: Double?
     var now: TimeInterval = 0
     var setCommands: [Double] = []
+    var reflectBrightnessWrites = true
 
     mutating func poll(isDark: Bool) -> [DimCommand] {
         let commands = machine.handle(gauge: gauge, now: now, isDark: { isDark })
@@ -29,7 +30,9 @@ struct Simulation {
         for command in commands {
             switch command {
             case .setGauge(let value):
-                gauge = value
+                if reflectBrightnessWrites {
+                    gauge = value
+                }
                 setCommands.append(value)
             case .showOverlay(let value):
                 alpha = value
@@ -157,6 +160,38 @@ let retryCommands = retry.poll(isDark: true)
 expect((retry.gauge, retry.alpha), 0.25, 0.4, "pin retry")
 expectCommands(retryCommands, [.setGauge(0.25)], "pin retry commands")
 
+var delayedPin = Simulation(gauge: 1, reflectBrightnessWrites: false)
+_ = delayedPin.poll(isDark: true)
+delayedPin.gauge = 0
+let delayedInitial = delayedPin.poll(isDark: true)
+expect((delayedPin.gauge, delayedPin.alpha), 0, 0.4, "unconfirmed initial pin")
+expectCommands(
+    delayedInitial,
+    [.setGauge(0.25), .showOverlay(alpha: 0.4)],
+    "unconfirmed initial pin commands"
+)
+for poll in 1...5 {
+    delayedPin.now += 0.1
+    let commands = delayedPin.poll(isDark: true)
+    guard delayedPin.machine.state == .dim(stage: 0),
+          delayedPin.alpha == 0.4 else {
+        fail("unconfirmed pin advanced stage at delayed poll \(poll)")
+    }
+    expectCommands(commands, [.setGauge(0.25)], "unconfirmed pin retry \(poll)")
+}
+delayedPin.gauge = 0.25
+delayedPin.now += 0.1
+_ = delayedPin.poll(isDark: true)
+delayedPin.gauge = 0
+delayedPin.now += 0.1
+let confirmedPinNextKey = delayedPin.poll(isDark: true)
+expect((delayedPin.gauge, delayedPin.alpha), 0, 0.6, "next key after confirmed pin")
+expectCommands(
+    confirmedPinNextKey,
+    [.setGauge(0.25), .showOverlay(alpha: 0.6)],
+    "next key after confirmed pin commands"
+)
+
 var interrupted = Simulation(gauge: 1)
 _ = interrupted.poll(isDark: true)
 interrupted.gauge = 0
@@ -181,7 +216,11 @@ var brightDim = Simulation(gauge: 2)
 enterStage(1, using: &brightDim)
 brightDim.gauge = 0
 let brightDimCommands = brightDim.poll(isDark: false)
-expect((brightDim.gauge, brightDim.alpha), 0, nil, "bright lower from dim(1)")
-expectCommands(brightDimCommands, [.hideOverlay], "bright lower commands")
+expect((brightDim.gauge, brightDim.alpha), 0.25, 0.8, "bright lower from dim(1)")
+expectCommands(
+    brightDimCommands,
+    [.setGauge(0.25), .showOverlay(alpha: 0.8)],
+    "bright lower commands"
+)
 
 print("DimLogic tests passed")

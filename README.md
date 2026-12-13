@@ -13,7 +13,7 @@ swiftc -swift-version 5 -O tools/probe.swift \
 ./build/probe
 ```
 
-1秒ごとに `lux` と輝度が表示されます。イベントが届けば F1/F2 の `keyCode` / `down` / `repeat` も表示されます（想定キーコードは F1=3、F2=2）。キーコードが表示されない環境では、DimFloor は下記の輝度ポーリング方式を使います。終了は Control-C です。
+1秒ごとに `lux` と輝度（OSの輝度ゲージ、0〜16）が表示されます。イベントが届けば F1/F2 の `keyCode` / `down` / `repeat` も表示されます（想定キーコードは F1=3、F2=2）。キーコードが表示されない環境では、DimFloor は下記の輝度ポーリング方式を使います。終了は Control-C です。
 
 ## ビルドと起動
 

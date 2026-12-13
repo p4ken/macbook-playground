@@ -115,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         if let brightness = Brightness.current() {
-            brightnessMenuItem?.title = String(format: "輝度: %.4f", brightness)
+            brightnessMenuItem?.title = String(format: "輝度: %.4f", brightness * 16)
         } else {
             brightnessMenuItem?.title = "輝度: 取得できません"
         }

@@ -134,7 +134,7 @@ if let tap,
 
 let timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
     let lux = readLux().map { String(format: "%.2f", $0) } ?? "unavailable"
-    let brightness = readBrightness().map { String(format: "%.4f", $0) } ?? "unavailable"
+    let brightness = readBrightness().map { String(format: "%.4f", $0 * 16) } ?? "unavailable"
     print("lux=\(lux) brightness=\(brightness)")
 }
 _ = timer

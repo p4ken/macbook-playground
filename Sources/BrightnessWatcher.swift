@@ -3,7 +3,7 @@ import os
 
 final class BrightnessWatcher {
     private static let logger = Logger(subsystem: "local.dimfloor", category: "brightness-watcher")
-    private static let overlayBrightness: Float = 1.0 / 16.0
+    private static let overlayBrightness: Float = 0.25 / 16.0
 
     private let overlay: OverlayController
     private let isEnabled: () -> Bool
